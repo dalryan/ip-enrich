@@ -55,10 +55,18 @@ ip-enrich 1.1.1.1 --providers shodan,greynoise
 
 ### Automation & Piping
 
-Outputs valid, raw JSON for use with tools like jq:
+Filter by `outcome` to select providers that returned data. A lookup can fail even when the HTTP status is 200.
+
+| Outcome | Meaning |
+| --- | --- |
+| `success` | The provider returned data in `raw`. |
+| `not_found` | The lookup completed without a match, such as a Shodan or GreyNoise 404. |
+| `error` | The lookup failed. See `error` for details. |
+
+The `status_code` field records the HTTP status, or 0 if no response was received.
 
 ```shell
-ip-enrich 1.1.1.1 --output json | jq '.results[] | select(.status_code == 200)'
+ip-enrich 1.1.1.1 --output json | jq '.results[] | select(.outcome == "success")'
 ```
 
 ## Supported providers:

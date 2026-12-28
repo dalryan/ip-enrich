@@ -37,7 +37,7 @@ func NewShodan() *Shodan {
 func (s *Shodan) ParseResponse(body []byte, statusCode int) (*provider.Result, error) {
 	// Shodan returns 404 for IPs not in their database
 	if statusCode == 404 {
-		return provider.NewSuccessResult(s, statusCode, nil), nil
+		return provider.NewNotFoundResult(s, statusCode), nil
 	}
 
 	if statusCode != 200 {
