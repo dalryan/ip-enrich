@@ -1,0 +1,11 @@
+{
+  "ip": "192.0.2.4",
+  "rir": "RIPE",
+  "is_vpn": false,
+  "is_datacenter": true,
+  "is_proxy": null,
+  "company": {"name": "Example Networks", "domain": "example.org", "type": "isp"},
+  "asn": {"asn": 64500, "org": "Example Networks", "route": "192.0.2.0/24"},
+  "location": {"city": "Oslo", "latitude": 59.91, "longitude": 10.75, "is_eu_member": false},
+  "elapsed_ms": 0.25
+}
