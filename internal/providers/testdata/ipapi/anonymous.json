@@ -1,0 +1,14 @@
+{
+  "ip": "192.0.2.4",
+  "hostname": "gateway.example.org",
+  "is_bogon": false,
+  "company": "Example Networks",
+  "asn": "AS64500 Example Networks",
+  "city": "Oslo",
+  "region": "Oslo",
+  "country": "Norway",
+  "lat": 59.91,
+  "lon": 10.75,
+  "timezone": "Europe/Oslo",
+  "docs": "https://ipapi.is/free-tier.html?ref=api"
+}
