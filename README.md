@@ -77,6 +77,19 @@ ip-enrich 1.1.1.1 --output json | jq '.results[] | select(.outcome == "success")
 - greynoise
 
 
+## Exit codes
+
+The CLI writes scan reports to stdout and diagnostics to stderr. It still writes a JSON report when every provider fails or a running scan is interrupted.
+
+| Code | Meaning |
+| --- | --- |
+| 0 | At least one lookup completed, including an expected no-match. Other providers may have failed. Successful commands such as `list` also return 0. |
+| 1 | All lookups failed or the CLI encountered a runtime error, such as a report write failure. |
+| 2 | Invalid arguments or options, including a provider selection with no known providers. |
+| 130 | The running scan was interrupted by Ctrl+C or SIGTERM. |
+
+When piping to another command in Bash, enable `set -o pipefail` to detect a failed scan.
+
 ## Roadmap
 
 ### Features

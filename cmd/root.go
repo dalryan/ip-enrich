@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -16,84 +17,117 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var (
-	outputFormat   string
-	providerFilter []string
-	timeout        int
-)
+type scanOptions struct {
+	format    string
+	providers []string
+	timeout   int
+}
 
-// rootCmd represents the base command when called without any subcommands
-var rootCmd = &cobra.Command{
-	Use:   "ip-enrich [ip]",
-	Short: "Aggregates threat intelligence for an IP address",
-	Long: `A high-performance aggregator for IP threat intelligence.
-    
+func newRootCmd(executor *provider.Executor) *cobra.Command {
+	var opts scanOptions
+	root := &cobra.Command{
+		Use:   "ip-enrich [ip]",
+		Short: "Aggregates threat intelligence for an IP address",
+		Long: `A high-performance aggregator for IP threat intelligence.
+
 Examples:
   ip-enrich 1.1.1.1
   ip-enrich 1.1.1.1 -p shodan,greynoise
   ip-enrich -o json 8.8.8.8`,
 
-	Args: cobra.ExactArgs(1),
+		Args:         usageArgs(cobra.ExactArgs(1)),
+		SilenceUsage: true,
 
-	RunE: func(cmd *cobra.Command, args []string) error {
-		ip := args[0]
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ip := args[0]
 
-		if net.ParseIP(ip) == nil {
-			return fmt.Errorf("'%s' is not a valid IP address", ip)
-		}
+			if net.ParseIP(ip) == nil {
+				return usageError{fmt.Errorf("'%s' is not a valid IP address", ip)}
+			}
 
-		ctx, cancel := context.WithCancel(cmd.Context())
-		defer cancel()
-
-		go func() {
-			sigChan := make(chan os.Signal, 1)
-			signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
-			<-sigChan
-			cancel()
-		}()
-
-		if len(providerFilter) > 0 {
-			unknown := provider.Validate(providerFilter)
-			if len(unknown) > 0 {
+			if unknown := provider.Validate(opts.providers); len(unknown) > 0 {
 				cmd.PrintErrf("Warning: unknown providers ignored: %v\n", unknown)
 			}
+
+			return opts.run(cmd.Context(), ip, executor, cmd.OutOrStdout())
+		},
+	}
+	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
+		return usageError{err}
+	})
+	root.PersistentFlags().StringSliceVarP(&opts.providers, "providers", "p", []string{}, "Comma-separated list of providers")
+	root.PersistentFlags().StringVarP(&opts.format, "output", "o", "pretty", "Output format: json, pretty")
+	root.PersistentFlags().IntVarP(&opts.timeout, "timeout", "t", 10, "HTTP timeout in seconds")
+	root.AddCommand(newListCmd())
+	return root
+}
+
+// usageError distinguishes invalid input from runtime failures.
+type usageError struct{ error }
+
+func usageArgs(validate cobra.PositionalArgs) cobra.PositionalArgs {
+	return func(cmd *cobra.Command, args []string) error {
+		if err := validate(cmd, args); err != nil {
+			return usageError{err}
 		}
-
-		return run(ctx, ip, providerFilter, outputFormat, timeout, cmd.OutOrStdout())
-	},
+		return nil
+	}
 }
 
-// Execute adds all child commands to the root command and sets flags appropriately.
+// ExitCode maps command errors to the process status used by scripts.
+func ExitCode(err error) int {
+	var usage usageError
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, context.Canceled):
+		return 130
+	case errors.As(err, &usage):
+		return 2
+	default:
+		return 1
+	}
+}
+
+// Execute runs the root command or a subcommand.
 func Execute() error {
-	return rootCmd.Execute()
+	return newRootCmd(provider.NewExecutor()).Execute()
 }
 
-// init initialises all flags
-func init() {
-	rootCmd.PersistentFlags().StringSliceVarP(&providerFilter, "providers", "p", []string{}, "Comma-separated list of providers")
-	rootCmd.PersistentFlags().StringVarP(&outputFormat, "output", "o", "pretty", "Output format: json, pretty")
-	rootCmd.PersistentFlags().IntVarP(&timeout, "timeout", "t", 10, "HTTP timeout in seconds")
-}
-
-// run takes the list of providers and executes them
-func run(ctx context.Context, ip string, providerIDs []string, format string, timeoutSeconds int, w io.Writer) error {
-	providers := provider.Filter(providerIDs)
+func (opts scanOptions) run(ctx context.Context, ip string, executor *provider.Executor, w io.Writer) error {
+	providers := provider.Filter(opts.providers)
 	if len(providers) == 0 {
-		return fmt.Errorf("no providers matched request")
+		return usageError{errors.New("no providers matched request")}
+	}
+	if opts.timeout <= 0 {
+		return usageError{errors.New("timeout must be positive")}
+	}
+	formatter, err := output.GetFormatter(opts.format, w)
+	if err != nil {
+		return usageError{err}
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeoutSeconds)*time.Second)
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(opts.timeout)*time.Second)
 	defer cancel()
 
-	executor := provider.NewExecutor()
 	results := executor.Execute(ctx, ip, providers, nil)
 
 	report := output.NewReport(ip, time.Now().UTC().Format(time.RFC3339), results)
 
-	formatter, err := output.GetFormatter(format, w)
-	if err != nil {
+	// Preserve the report even when the process will exit unsuccessfully.
+	if err := formatter.Format(report); err != nil {
 		return err
 	}
-
-	return formatter.Format(report)
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return context.Canceled
+	}
+	for _, result := range results {
+		// An expected no-match is a completed lookup, even with HTTP 404.
+		if result.Outcome != provider.OutcomeError {
+			return nil
+		}
+	}
+	return errors.New("all provider lookups failed")
 }
