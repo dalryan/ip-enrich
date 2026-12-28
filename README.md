@@ -26,6 +26,8 @@ cd ip-enrich
 go build -o ip-enrich .
 ```
 
+See [Testing](TESTING.md) for local checks, fixture conventions and guidance on choosing test cases.
+
 ## Usage
 
 ![Demo](assets/demo.gif)
