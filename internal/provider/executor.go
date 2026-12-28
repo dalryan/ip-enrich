@@ -10,8 +10,7 @@ import (
 	"time"
 )
 
-// MaxBodySize defines the maximum bytes we will read from any provider (5MB).
-// This just a light safeguard against memory exhaustion.
+// MaxBodySize is the largest response body accepted from a provider (5 MiB).
 const MaxBodySize = 5 * 1024 * 1024
 
 // Executor runs providers concurrently and collects results.
@@ -111,10 +110,13 @@ func (e *Executor) executeOne(ctx context.Context, ip string, p Provider) *Resul
 		_ = resp.Body.Close()
 	}()
 
-	limitReader := io.LimitReader(resp.Body, MaxBodySize)
-	body, err := io.ReadAll(limitReader)
+	// Read one extra byte to distinguish an exact fit from a truncated response.
+	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxBodySize+1))
 	if err != nil {
 		return NewErrorResult(p, resp.StatusCode, fmt.Errorf("read body failed: %w", err))
+	}
+	if len(body) > MaxBodySize {
+		return NewErrorResult(p, resp.StatusCode, fmt.Errorf("response body exceeds %d bytes", MaxBodySize))
 	}
 
 	result, err := p.ParseResponse(ip, body, resp.StatusCode)
