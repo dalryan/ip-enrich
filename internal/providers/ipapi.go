@@ -91,7 +91,7 @@ func NewIPAPI() *IPAPI {
 }
 
 // ParseResponse parses the ipapi.is API response into normalized fields.
-func (i *IPAPI) ParseResponse(body []byte, statusCode int) (*provider.Result, error) {
+func (i *IPAPI) ParseResponse(ip string, body []byte, statusCode int) (*provider.Result, error) {
 	if statusCode != http.StatusOK {
 		return provider.NewErrorResult(i, statusCode, fmt.Errorf("unexpected status code: %d", statusCode)), nil
 	}
@@ -103,8 +103,8 @@ func (i *IPAPI) ParseResponse(body []byte, statusCode int) (*provider.Result, er
 	if err := json.Unmarshal(body, &metadata); err != nil {
 		return nil, fmt.Errorf("failed to parse response: %w", err)
 	}
-	if metadata.IP == "" {
-		return nil, fmt.Errorf("ipapi response missing IP")
+	if err := validateResponseIP(ip, metadata.IP); err != nil {
+		return nil, err
 	}
 
 	// ipapi.is explicitly documents the "docs" field as the marker for anonymous

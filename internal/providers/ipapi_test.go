@@ -64,7 +64,7 @@ func TestIPAPI_ParseResponse(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			body := loadFixture(t, tt.fixture)
-			got, err := NewIPAPI().ParseResponse(body, http.StatusOK)
+			got, err := NewIPAPI().ParseResponse("192.0.2.4", body, http.StatusOK)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -36,7 +36,7 @@ func NewGreyNoise() *GreyNoise {
 }
 
 // ParseResponse parses the GreyNoise API response.
-func (g *GreyNoise) ParseResponse(body []byte, statusCode int) (*provider.Result, error) {
+func (g *GreyNoise) ParseResponse(ip string, body []byte, statusCode int) (*provider.Result, error) {
 	// GreyNoise returns 404 for unknown IPs
 	if statusCode == 404 {
 		return provider.NewNotFoundResult(g, statusCode), nil
@@ -51,9 +51,11 @@ func (g *GreyNoise) ParseResponse(body []byte, statusCode int) (*provider.Result
 		return nil, fmt.Errorf("failed to parse response: %w", err)
 	}
 
-	result := provider.NewSuccessResult(g, statusCode, resp)
+	if err := validateResponseIP(ip, resp.IP); err != nil {
+		return nil, err
+	}
 
-	return result, nil
+	return provider.NewSuccessResult(g, statusCode, resp), nil
 }
 
 func init() {

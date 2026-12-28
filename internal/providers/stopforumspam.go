@@ -39,7 +39,7 @@ func NewStopForumSpam() *StopForumSpam {
 }
 
 // ParseResponse parses the Stop Forum Spam API response into normalized fields.
-func (s *StopForumSpam) ParseResponse(body []byte, statusCode int) (*provider.Result, error) {
+func (s *StopForumSpam) ParseResponse(ip string, body []byte, statusCode int) (*provider.Result, error) {
 	if statusCode != 200 {
 		return provider.NewErrorResult(s, statusCode, fmt.Errorf("unexpected status code: %d", statusCode)), nil
 	}
@@ -53,8 +53,11 @@ func (s *StopForumSpam) ParseResponse(body []byte, statusCode int) (*provider.Re
 		return provider.NewErrorResult(s, statusCode, fmt.Errorf("API returned success=%d", resp.Success)), nil
 	}
 
-	result := provider.NewSuccessResult(s, statusCode, resp)
-	return result, nil
+	if err := validateResponseIP(ip, resp.IP.Value); err != nil {
+		return nil, err
+	}
+
+	return provider.NewSuccessResult(s, statusCode, resp), nil
 }
 
 func init() {
