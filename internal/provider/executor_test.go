@@ -3,6 +3,7 @@ package provider_test
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/dalryan/ip-enrich/internal/provider"
@@ -12,6 +13,10 @@ import (
 )
 
 func TestExecutor_Execute(t *testing.T) {
+	// Padding with whitespace keeps the JSON valid even if the executor truncates it.
+	const payload = `{"ip":"192.0.2.4"}`
+	oversized := payload + strings.Repeat(" ", provider.MaxBodySize+1-len(payload))
+
 	tests := []struct {
 		name         string
 		source       provider.Provider
@@ -20,6 +25,7 @@ func TestExecutor_Execute(t *testing.T) {
 		transportErr error
 		wantOutcome  provider.Outcome
 		wantRaw      any
+		wantErrPart  string
 	}{
 		{
 			name:        "successful_lookup",
@@ -28,6 +34,22 @@ func TestExecutor_Execute(t *testing.T) {
 			body:        `{"ip":"192.0.2.4","ports":[443]}`,
 			wantOutcome: provider.OutcomeSuccess,
 			wantRaw:     providers.ShodanResponse{IP: "192.0.2.4", Ports: []int{443}},
+		},
+		{
+			name:        "body_at_limit",
+			source:      providers.NewShodan(),
+			status:      http.StatusOK,
+			body:        oversized[:provider.MaxBodySize],
+			wantOutcome: provider.OutcomeSuccess,
+			wantRaw:     providers.ShodanResponse{IP: "192.0.2.4"},
+		},
+		{
+			name:        "body_one_byte_over_limit",
+			source:      providers.NewShodan(),
+			status:      http.StatusOK,
+			body:        oversized,
+			wantOutcome: provider.OutcomeError,
+			wantErrPart: "response body exceeds",
 		},
 		{
 			name:        "shodan_not_found",
@@ -127,6 +149,9 @@ func TestExecutor_Execute(t *testing.T) {
 			}
 			if wantErr := tt.wantOutcome == provider.OutcomeError; (got.Error != "") != wantErr {
 				t.Errorf("Error = %q, want error present = %t", got.Error, wantErr)
+			}
+			if tt.wantErrPart != "" && !strings.Contains(got.Error, tt.wantErrPart) {
+				t.Errorf("Error = %q, want substring %q", got.Error, tt.wantErrPart)
 			}
 		})
 	}
