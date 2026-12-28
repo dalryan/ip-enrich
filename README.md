@@ -40,6 +40,8 @@ Scan an IP using all providers
 ip-enrich 8.8.8.8
 ```
 
+For private IPv4 addresses, unique-local IPv6 addresses and shared CGNAT addresses (`100.64.0.0/10`), the CLI exits with code 2 before sending any provider requests. This also applies to IPv4-mapped IPv6 addresses in those ranges.
+
 ### List all providers
 ```shell
 ip-enrich list

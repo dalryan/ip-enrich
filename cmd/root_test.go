@@ -31,6 +31,11 @@ func TestRootCmd_InvalidArguments(t *testing.T) {
 		args []string
 	}{
 		{name: "missing_ip", args: []string{}},
+		{name: "private_ipv4", args: []string{"10.0.0.1"}},
+		{name: "unique_local_ipv6", args: []string{"fd00::1"}},
+		{name: "cgnat_first", args: []string{"100.64.0.0"}},
+		{name: "cgnat_last", args: []string{"100.127.255.255"}},
+		{name: "mapped_cgnat", args: []string{"::ffff:100.64.0.1"}},
 		{name: "unknown_flag", args: []string{ip, "--invalid"}},
 		{name: "unknown_format", args: []string{ip, "-o", "invalid"}},
 		{name: "zero_timeout", args: []string{ip, "-t", "0"}},
@@ -60,6 +65,34 @@ func TestRootCmd_InvalidArguments(t *testing.T) {
 			}
 			if got := len(transport.deadlines); got != 0 {
 				t.Errorf("provider requests = %d, want 0", got)
+			}
+		})
+	}
+}
+
+func TestRootCmd_AllowedAddresses(t *testing.T) {
+	tests := []struct {
+		name string
+		ip   string
+	}{
+		{name: "below_cgnat", ip: "100.63.255.255"},
+		{name: "above_cgnat", ip: "100.128.0.0"},
+		{name: "documentation_ipv4", ip: "192.0.2.4"},
+		{name: "documentation_ipv6", ip: "2001:db8::1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			transport := &recordingTransport{}
+			root := newRootCmd(transport)
+			root.SetArgs([]string{tt.ip, "-p", "shodan"})
+			root.SetOut(io.Discard)
+
+			if err := root.ExecuteContext(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if got := len(transport.deadlines); got != 1 {
+				t.Errorf("provider requests = %d, want 1", got)
 			}
 		})
 	}

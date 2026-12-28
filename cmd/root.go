@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"syscall"
@@ -17,6 +17,8 @@ import (
 	_ "github.com/dalryan/ip-enrich/internal/providers"
 	"github.com/spf13/cobra"
 )
+
+var cgnatPrefix = netip.MustParsePrefix("100.64.0.0/10")
 
 type scanOptions struct {
 	format    string
@@ -45,8 +47,16 @@ Examples:
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ip := args[0]
 
-			if net.ParseIP(ip) == nil {
+			addr, err := netip.ParseAddr(ip)
+			if err != nil || addr.Zone() != "" {
 				return usageError{fmt.Errorf("'%s' is not a valid IP address", ip)}
+			}
+			addr = addr.Unmap()
+			if addr.IsPrivate() {
+				return usageError{errors.New("cannot look up private IP addresses")}
+			}
+			if cgnatPrefix.Contains(addr) {
+				return usageError{errors.New("cannot look up shared CGNAT addresses")}
 			}
 
 			if cmd.Flags().Changed("providers") && len(opts.providers) == 0 {
