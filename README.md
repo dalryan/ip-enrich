@@ -53,6 +53,16 @@ Scan an IP using only specific providers (comma-separated):
 ip-enrich 1.1.1.1 --providers shodan,greynoise
 ```
 
+Omit `--providers` to query all providers. An empty value (`--providers=`) exits with code 2 before any requests are sent.
+
+### Scan timeout
+
+All provider requests share a 10-second deadline by default. Use `--timeout` (`-t`) to set a positive number of seconds for the scan.
+
+```shell
+ip-enrich 1.1.1.1 --timeout 30
+```
+
 ### Automation & Piping
 
 Filter by `outcome` to select providers that returned data. A lookup can fail even when the HTTP status is 200.
