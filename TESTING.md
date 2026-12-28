@@ -54,7 +54,7 @@ An expected response struct makes the provider contract visible. The diff report
 ```go
 func TestShodan_ParseResponse(t *testing.T) {
 	body := []byte(`{"ip":"192.0.2.4","ports":[443]}`)
-	got, err := NewShodan().ParseResponse(body, http.StatusOK)
+	got, err := NewShodan().ParseResponse("192.0.2.4", body, http.StatusOK)
 	if err != nil {
 		t.Fatal(err)
 	}

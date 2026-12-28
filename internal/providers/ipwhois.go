@@ -64,7 +64,7 @@ func NewIPWhois() *IPWhois {
 }
 
 // ParseResponse parses the ipwho.is API response into normalized fields.
-func (i *IPWhois) ParseResponse(body []byte, statusCode int) (*provider.Result, error) {
+func (i *IPWhois) ParseResponse(ip string, body []byte, statusCode int) (*provider.Result, error) {
 	if statusCode != 200 {
 		return provider.NewErrorResult(i, statusCode, fmt.Errorf("unexpected status code: %d", statusCode)), nil
 	}
@@ -78,9 +78,11 @@ func (i *IPWhois) ParseResponse(body []byte, statusCode int) (*provider.Result, 
 		return provider.NewErrorResult(i, statusCode, fmt.Errorf("API returned success=false")), nil
 	}
 
-	result := provider.NewSuccessResult(i, statusCode, resp)
+	if err := validateResponseIP(ip, resp.IP); err != nil {
+		return nil, err
+	}
 
-	return result, nil
+	return provider.NewSuccessResult(i, statusCode, resp), nil
 }
 
 func init() {

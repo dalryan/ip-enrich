@@ -34,7 +34,7 @@ func NewShodan() *Shodan {
 }
 
 // ParseResponse parses the Shodan API response into normalized fields.
-func (s *Shodan) ParseResponse(body []byte, statusCode int) (*provider.Result, error) {
+func (s *Shodan) ParseResponse(ip string, body []byte, statusCode int) (*provider.Result, error) {
 	// Shodan returns 404 for IPs not in their database
 	if statusCode == 404 {
 		return provider.NewNotFoundResult(s, statusCode), nil
@@ -49,9 +49,11 @@ func (s *Shodan) ParseResponse(body []byte, statusCode int) (*provider.Result, e
 		return nil, fmt.Errorf("failed to parse response: %w", err)
 	}
 
-	result := provider.NewSuccessResult(s, statusCode, resp)
+	if err := validateResponseIP(ip, resp.IP); err != nil {
+		return nil, err
+	}
 
-	return result, nil
+	return provider.NewSuccessResult(s, statusCode, resp), nil
 }
 
 func init() {

@@ -17,8 +17,8 @@ type Provider interface {
 	// BuildRequest constructs an HTTP request for the given IP address.
 	BuildRequest(ctx context.Context, ip string) (*http.Request, error)
 
-	// ParseResponse parses the raw response body into a Result.
-	ParseResponse(body []byte, statusCode int) (*Result, error)
+	// ParseResponse parses the response and verifies that returned data belongs to the requested IP.
+	ParseResponse(ip string, body []byte, statusCode int) (*Result, error)
 }
 
 // Outcome describes the result of a lookup independently of its HTTP status.

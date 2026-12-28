@@ -117,7 +117,7 @@ func (e *Executor) executeOne(ctx context.Context, ip string, p Provider) *Resul
 		return NewErrorResult(p, resp.StatusCode, fmt.Errorf("read body failed: %w", err))
 	}
 
-	result, err := p.ParseResponse(body, resp.StatusCode)
+	result, err := p.ParseResponse(ip, body, resp.StatusCode)
 	if err != nil {
 		return NewErrorResult(p, resp.StatusCode, err)
 	}
