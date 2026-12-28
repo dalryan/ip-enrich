@@ -39,7 +39,7 @@ func NewGreyNoise() *GreyNoise {
 func (g *GreyNoise) ParseResponse(body []byte, statusCode int) (*provider.Result, error) {
 	// GreyNoise returns 404 for unknown IPs
 	if statusCode == 404 {
-		return provider.NewSuccessResult(g, statusCode, nil), nil
+		return provider.NewNotFoundResult(g, statusCode), nil
 	}
 
 	if statusCode != 200 {

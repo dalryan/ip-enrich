@@ -21,6 +21,15 @@ type Provider interface {
 	ParseResponse(body []byte, statusCode int) (*Result, error)
 }
 
+// Outcome describes the result of a lookup independently of its HTTP status.
+type Outcome string
+
+const (
+	OutcomeSuccess  Outcome = "success"
+	OutcomeNotFound Outcome = "not_found"
+	OutcomeError    Outcome = "error"
+)
+
 // Result represents the normalized output from any provider.
 type Result struct {
 	// ProviderID is the unique identifier of the provider that produced this result
@@ -29,10 +38,12 @@ type Result struct {
 	// ProviderName is the human-readable name of the provider
 	ProviderName string `json:"provider_name"`
 
-	// StatusCode is the HTTP status code from the response
+	Outcome Outcome `json:"outcome"`
+
+	// StatusCode is zero if no HTTP response was received.
 	StatusCode int `json:"status_code"`
 
-	// Error contains any error message if Success is false
+	// Error describes the failure when Outcome is OutcomeError.
 	Error string `json:"error,omitempty"`
 
 	// Raw contains the original parsed response (provider-specific struct)

@@ -59,6 +59,7 @@ func NewErrorResult(p Provider, statusCode int, err error) *Result {
 		ProviderID:   p.ID(),
 		ProviderName: p.Name(),
 		StatusCode:   statusCode,
+		Outcome:      OutcomeError,
 		Error:        err.Error(),
 	}
 }
@@ -69,6 +70,17 @@ func NewSuccessResult(p Provider, statusCode int, raw any) *Result {
 		ProviderID:   p.ID(),
 		ProviderName: p.Name(),
 		StatusCode:   statusCode,
+		Outcome:      OutcomeSuccess,
 		Raw:          raw,
+	}
+}
+
+// NewNotFoundResult records a completed lookup with no matching data.
+func NewNotFoundResult(p Provider, statusCode int) *Result {
+	return &Result{
+		ProviderID:   p.ID(),
+		ProviderName: p.Name(),
+		StatusCode:   statusCode,
+		Outcome:      OutcomeNotFound,
 	}
 }
