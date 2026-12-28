@@ -10,7 +10,7 @@ import (
 
 func TestListCmd_Execute(t *testing.T) {
 	t.Parallel()
-	root := newRootCmd(provider.NewExecutor())
+	root := newRootCmd(nil)
 	var stdout, stderr bytes.Buffer
 	root.SetOut(&stdout)
 	root.SetErr(&stderr)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -23,7 +24,10 @@ type scanOptions struct {
 	timeout   int
 }
 
-func newRootCmd(executor *provider.Executor) *cobra.Command {
+func newRootCmd(transport http.RoundTripper) *cobra.Command {
+	// The scan context owns the deadline for all provider requests.
+	client := &http.Client{Transport: transport}
+	executor := provider.NewExecutor(provider.WithHTTPClient(client))
 	var opts scanOptions
 	root := &cobra.Command{
 		Use:   "ip-enrich [ip]",
@@ -45,6 +49,9 @@ Examples:
 				return usageError{fmt.Errorf("'%s' is not a valid IP address", ip)}
 			}
 
+			if cmd.Flags().Changed("providers") && len(opts.providers) == 0 {
+				return usageError{errors.New("--providers requires at least one provider ID")}
+			}
 			if unknown := provider.Validate(opts.providers); len(unknown) > 0 {
 				cmd.PrintErrf("Warning: unknown providers ignored: %v\n", unknown)
 			}
@@ -57,7 +64,7 @@ Examples:
 	})
 	root.PersistentFlags().StringSliceVarP(&opts.providers, "providers", "p", []string{}, "Comma-separated list of providers")
 	root.PersistentFlags().StringVarP(&opts.format, "output", "o", "pretty", "Output format: json, pretty")
-	root.PersistentFlags().IntVarP(&opts.timeout, "timeout", "t", 10, "HTTP timeout in seconds")
+	root.PersistentFlags().IntVarP(&opts.timeout, "timeout", "t", 10, "Scan timeout in seconds")
 	root.AddCommand(newListCmd())
 	return root
 }
@@ -91,7 +98,7 @@ func ExitCode(err error) int {
 
 // Execute runs the root command or a subcommand.
 func Execute() error {
-	return newRootCmd(provider.NewExecutor()).Execute()
+	return newRootCmd(http.DefaultTransport).Execute()
 }
 
 func (opts scanOptions) run(ctx context.Context, ip string, executor *provider.Executor, w io.Writer) error {
