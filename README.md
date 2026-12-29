@@ -73,14 +73,14 @@ Filter by `outcome` to select providers that returned data. A lookup can fail ev
 
 | Outcome | Meaning |
 | --- | --- |
-| `success` | The provider returned data in `raw`. |
+| `success` | `data` contains selected fields parsed from the provider response. |
 | `not_found` | The lookup completed without a match, such as a Shodan or GreyNoise 404. |
 | `error` | The lookup failed. See `error` for details. |
 
-The `status_code` field records the HTTP status, or 0 if no response was received.
+Only successful results include `data`. The `status_code` field records the HTTP status, or 0 if no response was received.
 
 ```shell
-ip-enrich 1.1.1.1 --output json | jq '.results[] | select(.outcome == "success")'
+ip-enrich 1.1.1.1 --output json | jq '.results[] | select(.outcome == "success") | .data'
 ```
 
 ## Supported providers:

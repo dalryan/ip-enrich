@@ -32,7 +32,7 @@ func TestExecutor_Execute(t *testing.T) {
 		body         string
 		transportErr error
 		wantOutcome  provider.Outcome
-		wantRaw      any
+		wantData     any
 		wantError    string
 	}{
 		{
@@ -41,7 +41,7 @@ func TestExecutor_Execute(t *testing.T) {
 			status:      http.StatusOK,
 			body:        `{"ip":"192.0.2.4","ports":[443]}`,
 			wantOutcome: provider.OutcomeSuccess,
-			wantRaw:     providers.ShodanResponse{IP: "192.0.2.4", Ports: []int{443}},
+			wantData:    providers.ShodanResponse{IP: "192.0.2.4", Ports: []int{443}},
 		},
 		{
 			name:        "body_at_limit",
@@ -49,7 +49,7 @@ func TestExecutor_Execute(t *testing.T) {
 			status:      http.StatusOK,
 			body:        oversized[:provider.MaxBodySize],
 			wantOutcome: provider.OutcomeSuccess,
-			wantRaw:     providers.ShodanResponse{IP: "192.0.2.4"},
+			wantData:    providers.ShodanResponse{IP: "192.0.2.4"},
 		},
 		{
 			name:        "body_one_byte_over_limit",
@@ -193,7 +193,7 @@ func TestExecutor_Execute(t *testing.T) {
 				ProviderName: tt.source.Name(),
 				StatusCode:   tt.status,
 				Outcome:      tt.wantOutcome,
-				Raw:          tt.wantRaw,
+				Data:         tt.wantData,
 				Error:        tt.wantError,
 			}
 			if diff := cmp.Diff(want, got); diff != "" {

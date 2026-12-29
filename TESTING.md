@@ -59,7 +59,7 @@ func TestShodan_ParseResponse(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := ShodanResponse{IP: "192.0.2.4", Ports: []int{443}}
-	if diff := cmp.Diff(want, got.Raw); diff != "" {
+	if diff := cmp.Diff(want, got.Data); diff != "" {
 		t.Errorf("ParseResponse() mismatch (-want +got):\n%s", diff)
 	}
 }
