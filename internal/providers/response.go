@@ -1,21 +1,21 @@
 package providers
 
 import (
-	"errors"
-	"fmt"
 	"net"
+
+	"github.com/dalryan/ip-enrich/internal/provider"
 )
 
 func validateResponseIP(requested, returned string) error {
 	if returned == "" {
-		return errors.New("response missing IP address")
+		return provider.ErrMissingIP
 	}
 	ip := net.ParseIP(returned)
 	if ip == nil {
-		return errors.New("invalid IP address in response")
+		return provider.ErrInvalidIP
 	}
 	if !ip.Equal(net.ParseIP(requested)) {
-		return fmt.Errorf("response IP %s does not match requested IP %s", ip, requested)
+		return provider.ErrIPMismatch
 	}
 	return nil
 }

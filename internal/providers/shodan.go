@@ -41,7 +41,7 @@ func (s *Shodan) ParseResponse(ip string, body []byte, statusCode int) (*provide
 	}
 
 	if statusCode != 200 {
-		return provider.NewErrorResult(s, statusCode, fmt.Errorf("unexpected status code: %d", statusCode)), nil
+		return provider.NewErrorResult(s, statusCode), nil
 	}
 
 	var resp ShodanResponse

@@ -3,7 +3,15 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"net/http"
+)
+
+// Response validation errors use fixed messages that are safe to report.
+var (
+	ErrMissingIP  = errors.New("response missing IP address")
+	ErrInvalidIP  = errors.New("invalid IP address in response")
+	ErrIPMismatch = errors.New("response IP does not match requested IP")
 )
 
 // Provider defines the interface that all IP enrichment sources must implement.
@@ -18,6 +26,7 @@ type Provider interface {
 	BuildRequest(ctx context.Context, ip string) (*http.Request, error)
 
 	// ParseResponse parses the response and verifies that returned data belongs to the requested IP.
+	// Use NewErrorResult for rejected lookups so provider messages stay out of reports.
 	ParseResponse(ip string, body []byte, statusCode int) (*Result, error)
 }
 

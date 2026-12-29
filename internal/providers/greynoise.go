@@ -43,7 +43,7 @@ func (g *GreyNoise) ParseResponse(ip string, body []byte, statusCode int) (*prov
 	}
 
 	if statusCode != 200 {
-		return provider.NewErrorResult(g, statusCode, fmt.Errorf("unexpected status code: %d", statusCode)), nil
+		return provider.NewErrorResult(g, statusCode), nil
 	}
 
 	var resp GreyNoiseResponse

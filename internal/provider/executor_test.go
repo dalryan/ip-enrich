@@ -1,15 +1,22 @@
 package provider_test
 
 import (
+	"context"
+	"crypto/tls"
 	"errors"
+	"fmt"
+	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
+	"syscall"
 	"testing"
+	"testing/iotest"
 
 	"github.com/dalryan/ip-enrich/internal/provider"
 	"github.com/dalryan/ip-enrich/internal/providers"
 	"github.com/google/go-cmp/cmp"
-	"github.com/google/go-cmp/cmp/cmpopts"
 )
 
 func TestExecutor_Execute(t *testing.T) {
@@ -25,7 +32,7 @@ func TestExecutor_Execute(t *testing.T) {
 		transportErr error
 		wantOutcome  provider.Outcome
 		wantRaw      any
-		wantErrPart  string
+		wantError    string
 	}{
 		{
 			name:        "successful_lookup",
@@ -49,7 +56,7 @@ func TestExecutor_Execute(t *testing.T) {
 			status:      http.StatusOK,
 			body:        oversized,
 			wantOutcome: provider.OutcomeError,
-			wantErrPart: "response body exceeds",
+			wantError:   fmt.Sprintf("response body exceeds %d bytes", provider.MaxBodySize),
 		},
 		{
 			name:        "shodan_not_found",
@@ -68,6 +75,14 @@ func TestExecutor_Execute(t *testing.T) {
 			source:      providers.NewIPWhois(),
 			status:      http.StatusNotFound,
 			wantOutcome: provider.OutcomeError,
+			wantError:   "unexpected status code: 404",
+		},
+		{
+			name:        "rate_limited",
+			source:      providers.NewIPWhois(),
+			status:      http.StatusTooManyRequests,
+			wantOutcome: provider.OutcomeError,
+			wantError:   "rate limit exceeded (HTTP 429)",
 		},
 		{
 			name:        "shodan_null_response",
@@ -75,6 +90,7 @@ func TestExecutor_Execute(t *testing.T) {
 			status:      http.StatusOK,
 			body:        "null",
 			wantOutcome: provider.OutcomeError,
+			wantError:   "response missing IP address",
 		},
 		{
 			name:        "greynoise_missing_ip",
@@ -82,6 +98,7 @@ func TestExecutor_Execute(t *testing.T) {
 			status:      http.StatusOK,
 			body:        `{"noise":false}`,
 			wantOutcome: provider.OutcomeError,
+			wantError:   "response missing IP address",
 		},
 		{
 			name:        "ipwhois_invalid_ip",
@@ -89,6 +106,7 @@ func TestExecutor_Execute(t *testing.T) {
 			status:      http.StatusOK,
 			body:        `{"success":true,"ip":"invalid"}`,
 			wantOutcome: provider.OutcomeError,
+			wantError:   "invalid IP address in response",
 		},
 		{
 			name:        "stopforumspam_wrong_ip",
@@ -96,13 +114,15 @@ func TestExecutor_Execute(t *testing.T) {
 			status:      http.StatusOK,
 			body:        `{"success":1,"ip":{"value":"192.0.2.5","appears":0}}`,
 			wantOutcome: provider.OutcomeError,
+			wantError:   "response IP does not match requested IP",
 		},
 		{
 			name:        "ipwhois_rejection",
 			source:      providers.NewIPWhois(),
 			status:      http.StatusOK,
-			body:        `{"success":false}`,
+			body:        `{"success":false,"message":"invalid key synthetic-token"}`,
 			wantOutcome: provider.OutcomeError,
+			wantError:   "provider rejected lookup",
 		},
 		{
 			name:        "stopforumspam_rejection",
@@ -110,6 +130,7 @@ func TestExecutor_Execute(t *testing.T) {
 			status:      http.StatusOK,
 			body:        `{"success":0}`,
 			wantOutcome: provider.OutcomeError,
+			wantError:   "provider rejected lookup",
 		},
 		{
 			name:        "malformed_json",
@@ -117,12 +138,42 @@ func TestExecutor_Execute(t *testing.T) {
 			status:      http.StatusOK,
 			body:        "{",
 			wantOutcome: provider.OutcomeError,
+			wantError:   "failed to parse response",
 		},
 		{
-			name:         "transport_failure",
+			name:         "dns_failure",
 			source:       providers.NewShodan(),
-			transportErr: errors.New("offline"),
+			transportErr: &net.DNSError{Name: "synthetic-proxy.invalid", Err: "no such host"},
 			wantOutcome:  provider.OutcomeError,
+			wantError:    "DNS lookup failed",
+		},
+		{
+			name:         "connection_refused",
+			source:       providers.NewShodan(),
+			transportErr: &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED},
+			wantOutcome:  provider.OutcomeError,
+			wantError:    "connection refused",
+		},
+		{
+			name:         "certificate_verification",
+			source:       providers.NewShodan(),
+			transportErr: &tls.CertificateVerificationError{Err: errors.New("synthetic certificate details")},
+			wantOutcome:  provider.OutcomeError,
+			wantError:    "TLS certificate verification failed",
+		},
+		{
+			name:         "timeout",
+			source:       providers.NewShodan(),
+			transportErr: context.DeadlineExceeded,
+			wantOutcome:  provider.OutcomeError,
+			wantError:    "timeout exceeded",
+		},
+		{
+			name:         "cancelled",
+			source:       providers.NewShodan(),
+			transportErr: context.Canceled,
+			wantOutcome:  provider.OutcomeError,
+			wantError:    "operation cancelled",
 		},
 	}
 
@@ -142,16 +193,68 @@ func TestExecutor_Execute(t *testing.T) {
 				StatusCode:   tt.status,
 				Outcome:      tt.wantOutcome,
 				Raw:          tt.wantRaw,
+				Error:        tt.wantError,
 			}
-			// Exact diagnostic text can vary by transport and Go version.
-			if diff := cmp.Diff(want, got, cmpopts.IgnoreFields(provider.Result{}, "Error")); diff != "" {
-				t.Fatalf("lookup mismatch (-want +got):\n%s", diff)
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("lookup mismatch (-want +got):\n%s", diff)
 			}
-			if wantErr := tt.wantOutcome == provider.OutcomeError; (got.Error != "") != wantErr {
-				t.Errorf("Error = %q, want error present = %t", got.Error, wantErr)
+		})
+	}
+}
+
+func TestExecutor_RequestCredentials(t *testing.T) {
+	key := url.QueryEscape("synthetic+key/123")
+	tests := []struct {
+		name        string
+		urlTemplate string
+		client      *http.Client
+		wantStatus  int
+		wantError   string
+	}{
+		{
+			name:        "build_request",
+			urlTemplate: "https://bad host/{ip}?key=" + key,
+			client:      offlineClient(0, "", errors.New("unexpected request")),
+			wantError:   "failed to build request",
+		},
+		{
+			name:        "send_request",
+			urlTemplate: "https://example.invalid/{ip}?key=" + key,
+			client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				return nil, errors.New("rejected " + req.Header.Get("Authorization"))
+			})},
+			wantError: "request failed",
+		},
+		{
+			name:        "read_body",
+			urlTemplate: "https://example.invalid/{ip}?key=" + key,
+			client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				err := errors.New("read failed for " + req.URL.String())
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(iotest.ErrReader(err))}, nil
+			})},
+			wantStatus: http.StatusOK,
+			wantError:  "failed to read response body",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			source := providers.NewIPWhois()
+			source.URLTemplate = tt.urlTemplate
+			source.Headers = map[string]string{"Authorization": "Bearer synthetic-token"}
+			executor := provider.NewExecutor(provider.WithHTTPClient(tt.client))
+			results := executor.Execute(t.Context(), "192.0.2.4", []provider.Provider{source}, nil)
+			if len(results) != 1 {
+				t.Fatalf("len(results) = %d, want 1", len(results))
 			}
-			if tt.wantErrPart != "" && !strings.Contains(got.Error, tt.wantErrPart) {
-				t.Errorf("Error = %q, want substring %q", got.Error, tt.wantErrPart)
+			want := &provider.Result{
+				ProviderID:   source.ID(),
+				ProviderName: source.Name(),
+				StatusCode:   tt.wantStatus,
+				Outcome:      provider.OutcomeError,
+				Error:        tt.wantError,
+			}
+			if diff := cmp.Diff(want, results[0]); diff != "" {
+				t.Errorf("lookup mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
