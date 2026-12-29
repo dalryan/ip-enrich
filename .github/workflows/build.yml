@@ -19,6 +19,12 @@ jobs:
         with:
           go-version: "1.25"
 
+      - name: Check Go modules
+        if: runner.os == 'Linux'
+        run: |
+          go mod tidy -diff
+          go mod verify
+
       - name: Vet
         run: go vet ./...
 
