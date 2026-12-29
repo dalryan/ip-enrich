@@ -74,7 +74,7 @@ func TestIPAPI_ParseResponse(t *testing.T) {
 			if got.Error != "" {
 				t.Fatal(got.Error)
 			}
-			if diff := cmp.Diff(tt.want, got.Raw); diff != "" {
+			if diff := cmp.Diff(tt.want, got.Data); diff != "" {
 				t.Errorf("ParseResponse() mismatch (-want +got):\n%s", diff)
 			}
 		})

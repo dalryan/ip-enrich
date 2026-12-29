@@ -55,6 +55,6 @@ type Result struct {
 	// Error describes the failure when Outcome is OutcomeError.
 	Error string `json:"error,omitempty"`
 
-	// Raw contains the original parsed response (provider-specific struct)
-	Raw any `json:"raw,omitempty"`
+	// Data contains selected fields parsed from a successful provider response.
+	Data any `json:"data,omitempty"`
 }

@@ -79,14 +79,14 @@ func newErrorResult(p Provider, statusCode int, message string) *Result {
 	}
 }
 
-// NewSuccessResult creates a successful Result with the raw data.
-func NewSuccessResult(p Provider, statusCode int, raw any) *Result {
+// NewSuccessResult creates a successful Result with parsed provider data.
+func NewSuccessResult(p Provider, statusCode int, data any) *Result {
 	return &Result{
 		ProviderID:   p.ID(),
 		ProviderName: p.Name(),
 		StatusCode:   statusCode,
 		Outcome:      OutcomeSuccess,
-		Raw:          raw,
+		Data:         data,
 	}
 }
 

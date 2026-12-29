@@ -25,7 +25,7 @@ func TestJSONFormatter_Format(t *testing.T) {
 		"ip": "192.0.2.4",
 		"timestamp": "2026-01-01T00:00:00Z",
 		"results": [
-			{"provider_id":"shodan","provider_name":"Shodan","status_code":200,"outcome":"success","raw":{"ip":"192.0.2.4"}},
+			{"provider_id":"shodan","provider_name":"Shodan","status_code":200,"outcome":"success","data":{"ip":"192.0.2.4"}},
 			{"provider_id":"shodan","provider_name":"Shodan","status_code":404,"outcome":"not_found"},
 			{"provider_id":"shodan","provider_name":"Shodan","status_code":200,"outcome":"error","error":"provider rejected lookup"},
 			{"provider_id":"shodan","provider_name":"Shodan","status_code":0,"outcome":"error","error":"request failed"}
