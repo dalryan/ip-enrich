@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"testing"
 	"testing/iotest"
+	"testing/synctest"
 
 	"github.com/dalryan/ip-enrich/internal/provider"
 	"github.com/dalryan/ip-enrich/internal/providers"
@@ -182,7 +183,7 @@ func TestExecutor_Execute(t *testing.T) {
 			t.Parallel()
 			client := offlineClient(tt.status, tt.body, tt.transportErr)
 			executor := provider.NewExecutor(provider.WithHTTPClient(client))
-			results := executor.Execute(t.Context(), "192.0.2.4", []provider.Provider{tt.source}, nil)
+			results := executor.Execute(t.Context(), "192.0.2.4", []provider.Provider{tt.source})
 			if len(results) != 1 {
 				t.Fatalf("len(results) = %d, want 1", len(results))
 			}
@@ -200,6 +201,37 @@ func TestExecutor_Execute(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestExecutor_ProviderOrder(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		shodan := providers.NewShodan()
+		greyNoise := providers.NewGreyNoise()
+		var greyNoiseCalled bool
+		client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			switch req.URL.Host {
+			case "internetdb.shodan.io":
+				// Hold Shodan until GreyNoise finishes and Execute is waiting for Shodan.
+				synctest.Wait()
+				if !greyNoiseCalled {
+					t.Error("GreyNoise did not run while Shodan was waiting")
+				}
+			case "api.greynoise.io":
+				greyNoiseCalled = true
+			}
+			return &http.Response{StatusCode: http.StatusNotFound, Body: http.NoBody}, nil
+		})}
+
+		executor := provider.NewExecutor(provider.WithHTTPClient(client))
+		got := executor.Execute(t.Context(), "192.0.2.4", []provider.Provider{shodan, greyNoise})
+		want := []*provider.Result{
+			provider.NewNotFoundResult(shodan, http.StatusNotFound),
+			provider.NewNotFoundResult(greyNoise, http.StatusNotFound),
+		}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("provider order mismatch (-want +got):\n%s", diff)
+		}
+	})
 }
 
 func TestExecutor_RequestCredentials(t *testing.T) {
@@ -242,7 +274,7 @@ func TestExecutor_RequestCredentials(t *testing.T) {
 			source.URLTemplate = tt.urlTemplate
 			source.Headers = map[string]string{"Authorization": "Bearer synthetic-token"}
 			executor := provider.NewExecutor(provider.WithHTTPClient(tt.client))
-			results := executor.Execute(t.Context(), "192.0.2.4", []provider.Provider{source}, nil)
+			results := executor.Execute(t.Context(), "192.0.2.4", []provider.Provider{source})
 			if len(results) != 1 {
 				t.Fatalf("len(results) = %d, want 1", len(results))
 			}

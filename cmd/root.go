@@ -129,7 +129,7 @@ func (opts scanOptions) run(ctx context.Context, ip string, executor *provider.E
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(opts.timeout)*time.Second)
 	defer cancel()
 
-	results := executor.Execute(ctx, ip, providers, nil)
+	results := executor.Execute(ctx, ip, providers)
 
 	report := output.NewReport(ip, time.Now().UTC().Format(time.RFC3339), results)
 

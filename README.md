@@ -57,6 +57,8 @@ ip-enrich 1.1.1.1 --providers shodan,greynoise
 
 Omit `--providers` to query all providers. An empty value (`--providers=`) exits with code 2 before any requests are sent.
 
+Lookups run concurrently. Reports show the selected providers in the same order as `ip-enrich list`, regardless of which lookup finishes first.
+
 ### Scan timeout
 
 All provider requests share a 10-second deadline by default. Use `--timeout` (`-t`) to set a positive number of seconds for the scan.
