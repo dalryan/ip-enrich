@@ -93,7 +93,7 @@ func NewIPAPI() *IPAPI {
 // ParseResponse parses the ipapi.is API response into normalized fields.
 func (i *IPAPI) ParseResponse(ip string, body []byte, statusCode int) (*provider.Result, error) {
 	if statusCode != http.StatusOK {
-		return provider.NewErrorResult(i, statusCode, fmt.Errorf("unexpected status code: %d", statusCode)), nil
+		return provider.NewErrorResult(i, statusCode), nil
 	}
 
 	var metadata struct {

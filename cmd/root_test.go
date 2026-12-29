@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -144,6 +146,37 @@ func TestRootCmd_ScanOptions(t *testing.T) {
 			for _, deadline := range transport.deadlines {
 				if deadline.Before(start.Add(tt.wantTimeout)) || deadline.After(end.Add(tt.wantTimeout)) {
 					t.Errorf("request deadline = %v, want %v after scan start", deadline, tt.wantTimeout)
+				}
+			}
+		})
+	}
+}
+
+type rejectedTransport struct{}
+
+func (rejectedTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("invalid key synthetic+key/123 (?key=synthetic%2Bkey%2F123)")
+}
+
+func TestRootCmd_ProviderDiagnostics(t *testing.T) {
+	for _, format := range []string{"json", "pretty"} {
+		t.Run(format, func(t *testing.T) {
+			root := newRootCmd(rejectedTransport{})
+			var stdout, stderr bytes.Buffer
+			root.SetOut(&stdout)
+			root.SetErr(&stderr)
+			root.SetArgs([]string{"192.0.2.4", "-p", "shodan", "-o", format})
+
+			err := root.ExecuteContext(t.Context())
+			if got := ExitCode(err); got != 1 {
+				t.Fatalf("ExitCode(%v) = %d, want 1", err, got)
+			}
+			if stdout.Len() == 0 || stderr.Len() == 0 {
+				t.Fatal("expected a report on stdout and a diagnostic on stderr")
+			}
+			for _, text := range []string{stdout.String(), stderr.String()} {
+				if strings.Contains(text, "synthetic") || strings.Contains(text, "https://") {
+					t.Errorf("provider request details in output %q", text)
 				}
 			}
 		})

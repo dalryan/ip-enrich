@@ -53,14 +53,29 @@ func (b *BaseProvider) BuildRequest(ctx context.Context, ip string) (*http.Reque
 	return req, nil
 }
 
-// NewErrorResult creates a Result representing an error.
-func NewErrorResult(p Provider, statusCode int, err error) *Result {
+// NewErrorResult describes a failed lookup without copying provider messages
+// or request details into the report. Use HTTP 200 only when the provider
+// explicitly rejected the lookup in an otherwise successful response.
+func NewErrorResult(p Provider, statusCode int) *Result {
+	switch statusCode {
+	case 0:
+		return newErrorResult(p, statusCode, "request failed")
+	case http.StatusOK:
+		return newErrorResult(p, statusCode, "provider rejected lookup")
+	case http.StatusTooManyRequests:
+		return newErrorResult(p, statusCode, "rate limit exceeded (HTTP 429)")
+	default:
+		return newErrorResult(p, statusCode, fmt.Sprintf("unexpected status code: %d", statusCode))
+	}
+}
+
+func newErrorResult(p Provider, statusCode int, message string) *Result {
 	return &Result{
 		ProviderID:   p.ID(),
 		ProviderName: p.Name(),
 		StatusCode:   statusCode,
 		Outcome:      OutcomeError,
-		Error:        err.Error(),
+		Error:        message,
 	}
 }
 
