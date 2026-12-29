@@ -3,11 +3,15 @@
 Run these commands from the directory containing `go.mod`. The default suite runs offline and requires no provider credentials.
 
 ```sh
+go mod tidy -diff
+go mod verify
 go test ./...
 go vet ./...
 go test -race -shuffle=on -coverprofile=coverage.out ./...
 go tool cover -func=coverage.out
 ```
+
+CI checks Go modules on Linux. `go mod tidy -diff` reports required changes to `go.mod` and `go.sum` without editing them. `go mod verify` checks downloaded dependencies for local modifications.
 
 CI runs vet and the race-enabled suite on Linux and macOS. The race detector requires cgo and a C compiler. Use the coverage report to find untested paths. There is no percentage threshold.
 
