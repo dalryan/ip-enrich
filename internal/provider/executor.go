@@ -59,34 +59,14 @@ func NewExecutor(opts ...ExecutorOption) *Executor {
 	return e
 }
 
-// ResultCallback is called when a provider completes (success or failure).
-type ResultCallback func(result *Result)
-
-// Execute runs all providers concurrently for the given IP.
-// The callback is called for each result as it completes.
-// Returns all results when complete.
-func (e *Executor) Execute(ctx context.Context, ip string, providers []Provider, callback ResultCallback) []*Result {
-	var (
-		wg      sync.WaitGroup
-		mu      sync.Mutex
-		results []*Result
-	)
-
-	for _, p := range providers {
-		wg.Add(1)
-		go func(p Provider) {
-			defer wg.Done()
-
-			result := e.executeOne(ctx, ip, p)
-
-			mu.Lock()
-			results = append(results, result)
-			mu.Unlock()
-
-			if callback != nil {
-				callback(result)
-			}
-		}(p)
+// Execute runs providers concurrently and returns results in the supplied order.
+func (e *Executor) Execute(ctx context.Context, ip string, providers []Provider) []*Result {
+	results := make([]*Result, len(providers))
+	var wg sync.WaitGroup
+	for i, p := range providers {
+		wg.Go(func() {
+			results[i] = e.executeOne(ctx, ip, p)
+		})
 	}
 
 	wg.Wait()
@@ -157,19 +137,4 @@ func requestFailure(ctx context.Context, p Provider, statusCode int, err error) 
 	default:
 		return NewErrorResult(p, statusCode)
 	}
-}
-
-// ExecuteAsync starts provider execution and returns a channel of results.
-// The channel is closed when all providers complete.
-func (e *Executor) ExecuteAsync(ctx context.Context, ip string, providers []Provider) <-chan *Result {
-	results := make(chan *Result, len(providers))
-
-	go func() {
-		defer close(results)
-		e.Execute(ctx, ip, providers, func(r *Result) {
-			results <- r
-		})
-	}()
-
-	return results
 }
