@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+
+	"github.com/dalryan/ip-enrich/internal/version"
 )
 
 // BaseProvider provides common functionality for providers.
@@ -43,8 +45,7 @@ func (b *BaseProvider) BuildRequest(ctx context.Context, ip string) (*http.Reque
 	}
 
 	req.Header.Set("Accept", "application/json")
-	// TODO: make this use the actual version not just a hardcoded string
-	req.Header.Set("User-Agent", "dalryan/ip-enrich")
+	req.Header.Set("User-Agent", "ip-enrich/"+version.Version)
 
 	for k, v := range b.Headers {
 		req.Header.Set(k, v)

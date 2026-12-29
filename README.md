@@ -28,6 +28,8 @@ go build -o ip-enrich .
 
 See [Testing](TESTING.md) for local checks, fixture conventions and guidance on choosing test cases.
 
+Run `ip-enrich --version` to check the installed version. Release binaries also show the commit and build date. Local builds report `dev`.
+
 ## Usage
 
 ![Demo](assets/demo.gif)

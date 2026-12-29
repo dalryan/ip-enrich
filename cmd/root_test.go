@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/dalryan/ip-enrich/internal/provider"
+	"github.com/dalryan/ip-enrich/internal/version"
 )
 
 type recordingTransport struct {
@@ -24,6 +25,35 @@ func (tr *recordingTransport) RoundTrip(req *http.Request) (*http.Response, erro
 	tr.deadlines = append(tr.deadlines, deadline)
 	tr.mu.Unlock()
 	return &http.Response{StatusCode: http.StatusNotFound, Body: http.NoBody}, nil
+}
+
+func TestRootCmd_Version(t *testing.T) {
+	tag, commit, date := version.Version, version.Commit, version.Date
+	t.Cleanup(func() {
+		version.Version, version.Commit, version.Date = tag, commit, date
+	})
+	version.Version, version.Commit, version.Date = "v1.2.3", "abc1234", "2026-01-01T00:00:00Z"
+
+	transport := &recordingTransport{}
+	root := newRootCmd(transport)
+	var stdout, stderr bytes.Buffer
+	root.SetOut(&stdout)
+	root.SetErr(&stderr)
+	root.SetArgs([]string{"--version"})
+
+	if err := root.ExecuteContext(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	const want = "ip-enrich version v1.2.3 (commit abc1234, built 2026-01-01T00:00:00Z)\n"
+	if got := stdout.String(); got != want {
+		t.Errorf("stdout = %q, want %q", got, want)
+	}
+	if stderr.Len() != 0 {
+		t.Errorf("stderr = %q, want empty", stderr.String())
+	}
+	if got := len(transport.deadlines); got != 0 {
+		t.Errorf("provider requests = %d, want 0", got)
+	}
 }
 
 func TestRootCmd_InvalidArguments(t *testing.T) {

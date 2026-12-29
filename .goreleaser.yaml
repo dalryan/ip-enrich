@@ -19,8 +19,8 @@ builds:
 
     ldflags:
       - -s -w
-      - -X github.com/dalryan/ip-enrich/internal/version.Version={{.Tag}}
-      - -X github.com/dalryan/ip-enrich/internal/version.Commit={{.Commit}}
+      - -X github.com/dalryan/ip-enrich/internal/version.Version=v{{.Version}}
+      - -X github.com/dalryan/ip-enrich/internal/version.Commit={{.FullCommit}}
       - -X github.com/dalryan/ip-enrich/internal/version.Date={{.Date}}
 
 archives:
@@ -35,9 +35,6 @@ archives:
       {{- if .Arm }}v{{ .Arm }}{{ end }}
 checksum:
   name_template: 'checksums.txt'
-
-snapshot:
-  version_template: "{{ .Tag }}-next"
 
 changelog:
   sort: asc
