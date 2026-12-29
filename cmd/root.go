@@ -15,6 +15,7 @@ import (
 	"github.com/dalryan/ip-enrich/internal/output"
 	"github.com/dalryan/ip-enrich/internal/provider"
 	_ "github.com/dalryan/ip-enrich/internal/providers"
+	"github.com/dalryan/ip-enrich/internal/version"
 	"github.com/spf13/cobra"
 )
 
@@ -32,8 +33,9 @@ func newRootCmd(transport http.RoundTripper) *cobra.Command {
 	executor := provider.NewExecutor(provider.WithHTTPClient(client))
 	var opts scanOptions
 	root := &cobra.Command{
-		Use:   "ip-enrich [ip]",
-		Short: "Aggregates threat intelligence for an IP address",
+		Use:     "ip-enrich [ip]",
+		Version: version.String(),
+		Short:   "Aggregates threat intelligence for an IP address",
 		Long: `A high-performance aggregator for IP threat intelligence.
 
 Examples:
