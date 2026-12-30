@@ -145,6 +145,12 @@ func TestRootCmd_ScanOptions(t *testing.T) {
 			wantTimeout:  10 * time.Second,
 		},
 		{
+			name:         "duplicate_provider",
+			args:         []string{ip, "--providers", "shodan,shodan"},
+			wantRequests: 1,
+			wantTimeout:  10 * time.Second,
+		},
+		{
 			name:         "short_timeout",
 			args:         []string{ip, "-p", "shodan", "-t", "2"},
 			wantRequests: 1,
@@ -179,6 +185,30 @@ func TestRootCmd_ScanOptions(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+type failTrailingNewline struct{}
+
+func (failTrailingNewline) Write(p []byte) (int, error) {
+	if len(p) > 0 && p[len(p)-1] == '\n' {
+		return len(p) - 1, io.ErrShortWrite
+	}
+	return len(p), nil
+}
+
+func TestRootCmd_OutputWriteError(t *testing.T) {
+	root := newRootCmd(&recordingTransport{})
+	root.SetArgs([]string{"192.0.2.4", "-p", "shodan", "-o", "pretty"})
+	root.SetOut(failTrailingNewline{})
+	root.SetErr(io.Discard)
+
+	err := root.ExecuteContext(t.Context())
+	if !errors.Is(err, io.ErrShortWrite) {
+		t.Errorf("ExecuteContext() error = %v, want %v", err, io.ErrShortWrite)
+	}
+	if got := ExitCode(err); got != 1 {
+		t.Errorf("ExitCode(%v) = %d, want 1", err, got)
 	}
 }
 
