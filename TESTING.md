@@ -23,6 +23,17 @@ go test ./internal/providers -run '^TestIPAPI_ParseResponse$/^anonymous_response
 
 For intermittent failures, try `go test -count=20 -shuffle=on ./...`. Replay a reported shuffle seed with `-shuffle=<seed>`. Use channels or `testing/synctest` to coordinate concurrent work. Avoid sleeps that assume how quickly another goroutine will run.
 
+## Checking release metadata
+
+Linux CI builds a snapshot using the release configuration and checks the version, commit and build date printed by the binary. To reproduce the build locally, use the GoReleaser version pinned in [the build workflow](.github/workflows/build.yml).
+
+```sh
+goreleaser build --snapshot --single-target --output dist/ip-enrich
+./dist/ip-enrich --version
+```
+
+The version should have one leading `v` followed by the snapshot version in `dist/metadata.json`. The commit should match `git rev-parse HEAD` and the build date should match the metadata timestamp in UTC to the second.
+
 ## Where a test belongs
 
 | Behavior | File | Approach |
