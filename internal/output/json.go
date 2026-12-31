@@ -36,13 +36,12 @@ func (f *JSONFormatter) Format(report *Report) error {
 		return fmt.Errorf("failed to marshal JSON: %w", err)
 	}
 
-	_, err = f.writer.Write(data)
-	if err != nil {
-		return fmt.Errorf("failed to write JSON: %w", err)
+	if f.pretty {
+		data = append(data, '\n')
 	}
 
-	if f.pretty {
-		_, _ = f.writer.Write([]byte("\n"))
+	if _, err := f.writer.Write(data); err != nil {
+		return fmt.Errorf("failed to write JSON: %w", err)
 	}
 
 	return nil
