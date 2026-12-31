@@ -1,126 +1,126 @@
 # IP-Enrich
 
 [![CI](https://github.com/dalryan/ip-enrich/actions/workflows/build.yml/badge.svg)](https://github.com/dalryan/ip-enrich/actions)
-[![Go Report Card](https://goreportcard.com/badge/github.com/dalryan/ip-enrich)](https://goreportcard.com/report/github.com/dalryan/ip-enrich)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/dalryan/ip-enrich)](https://github.com/dalryan/ip-enrich/blob/main/go.mod)
 
-**A very fast threat intel aggregator.**
+IP-Enrich is a command-line tool for looking up IP addresses across five public threat intelligence providers. It queries providers in parallel and returns one JSON report with a result for each provider. No API keys are required.
 
-IP-Enrich takes a single IP target and concurrently fetches real-time intel from public sources.
+![IP-Enrich listing providers and looking up an IP address](assets/demo.gif)
 
 ## Install
 
-### Binary (Recommended)
-Download a pre-compiled binary for your OS from the [Releases Page](https://github.com/dalryan/ip-enrich/releases).
+Download the [latest release](https://github.com/dalryan/ip-enrich/releases/latest) for your platform, extract the archive and place the binary on your `PATH`.
 
-### Go install (Also Recommended)
-```shell
-go install github.com/dalryan/ip-enrich@v0.1.0
+You can also install the latest release with Go.
+
+```sh
+go install github.com/dalryan/ip-enrich@latest
 ```
 
-### Build from source
-```shell
-git clone https://github.com/dalryan/ip-enrich.git
-cd ip-enrich
-go build -o ip-enrich .
-```
-
-See [Testing](TESTING.md) for local checks, fixture conventions and guidance on choosing test cases.
-
-Run `ip-enrich --version` to check the installed version. Release binaries also show the commit and build date. Local builds report `dev`.
+Check the installed version with `ip-enrich --version`. Release binaries also show the commit and build date.
 
 ## Usage
 
-![Demo](assets/demo.gif)
+Look up one IPv4 or IPv6 address using all providers.
 
-### Basic scan
-
-Scan an IP using all providers
-
-```shell
-ip-enrich 8.8.8.8
+```sh
+ip-enrich 1.1.1.1
 ```
 
-For private IPv4 addresses, unique-local IPv6 addresses and shared CGNAT addresses (`100.64.0.0/10`), the CLI exits with code 2 before sending any provider requests. This also applies to IPv4-mapped IPv6 addresses in those ranges.
+Limit the lookup to Shodan and GreyNoise and allow up to 30 seconds for the entire scan.
 
-### List all providers
-```shell
-ip-enrich list
+```sh
+ip-enrich 1.1.1.1 --providers shodan,greynoise --timeout 30
 ```
 
-### Advanced Filtering
+| Option | Description | Default |
+| --- | --- | --- |
+| `-p`, `--providers` | Comma-separated provider IDs | All providers |
+| `-t`, `--timeout` | Shared deadline in seconds, as a positive integer | `10` |
+| `-o`, `--output` | Indented JSON (`pretty`) or compact JSON (`json`) | `pretty` |
 
-Scan an IP using only specific providers (comma-separated):
+**Privacy** — Each selected provider receives the IP address you enter. IP-Enrich rejects private IPv4, unique-local IPv6 and shared CGNAT addresses (`100.64.0.0/10`) before sending any requests. The same checks apply to IPv4-mapped IPv6 addresses.
 
-```shell
-ip-enrich 1.1.1.1 --providers shodan,greynoise
-```
+## Providers
 
-Omit `--providers` to query all providers. An empty value (`--providers=`) exits with code 2 before any requests are sent.
+Run `ip-enrich list` to see the available providers. Results follow this order regardless of which request finishes first.
 
-Lookups run concurrently. Reports show the selected providers in the same order as `ip-enrich list`, regardless of which lookup finishes first.
+| ID | Provider | Example data |
+| --- | --- | --- |
+| `greynoise` | GreyNoise | Classification and last observation |
+| `ipapi` | IP API (ipapi.is) | Organization, ASN and location |
+| `ipwhois` | IP Whois (ipwho.is) | ISP, ASN and time zone |
+| `shodan` | Shodan InternetDB | Ports, hostnames and reported vulnerabilities |
+| `stopforumspam` | Stop Forum Spam | Report frequency and last observation |
 
-### Scan timeout
+Repeated IDs trigger one lookup per provider. Unknown IDs produce a warning. An empty selection (`--providers=`) or a selection with no known IDs exits with code 2.
 
-All provider requests share a 10-second deadline by default. Use `--timeout` (`-t`) to set a positive number of seconds for the scan.
+Respect each provider’s terms of service and rate limits.
 
-```shell
-ip-enrich 1.1.1.1 --timeout 30
-```
+## Working with JSON
 
-### Automation & Piping
-
-Filter by `outcome` to select providers that returned data. A lookup can fail even when the HTTP status is 200.
+The report contains the requested `ip`, a UTC `timestamp` and a `results` array. Use each result’s `outcome` to decide how to handle it. A provider can reject a lookup even when the HTTP status is 200.
 
 | Outcome | Meaning |
 | --- | --- |
-| `success` | `data` contains selected fields parsed from the provider response. |
-| `not_found` | The lookup completed without a match, such as a Shodan or GreyNoise 404. |
-| `error` | The lookup failed. See `error` for details. |
+| `success` | The provider returned a match. Its parsed fields are in `data`. |
+| `not_found` | The lookup completed without a match. |
+| `error` | The lookup failed. The `error` field explains why. |
 
-Only successful results include `data`. The `status_code` field records the HTTP status, or 0 if no response was received.
+Only successful results include `data`. The `status_code` field records the HTTP status, or 0 if no response arrived.
 
-```shell
-ip-enrich 1.1.1.1 --output json | jq '.results[] | select(.outcome == "success") | .data'
+Save a report and use [jq](https://jqlang.org/) to inspect the outcome and HTTP status for each provider.
+
+```sh
+ip-enrich 1.1.1.1 -p greynoise,ipwhois,shodan -o json > report.json
+jq -r '.results[] | [.provider_id, .outcome, .status_code] | @tsv' report.json
 ```
 
-## Supported providers:
-- shodan
-- ipapi
-- ipwhois
-- stopforumspam
-- greynoise
+This example from an offline test shows all three outcomes.
 
+```text
+greynoise   not_found   404
+ipwhois     error       200
+shodan      success     200
+```
+
+Extract successful results from the same report while keeping their provider IDs.
+
+```sh
+jq '.results[] | select(.outcome == "success") | {provider_id, data}' report.json
+```
 
 ## Exit codes
 
-The CLI writes scan reports to stdout and diagnostics to stderr. It still writes a JSON report when every provider fails or a running scan is interrupted.
+IP-Enrich writes reports to stdout and diagnostics to stderr. A scan can produce a report even if every lookup fails or the scan is interrupted.
 
 | Code | Meaning |
 | --- | --- |
-| 0 | At least one lookup completed, including an expected no-match. Other providers may have failed. Successful commands such as `list` also return 0. |
-| 1 | All lookups failed or the CLI encountered a runtime error, such as a report write failure. |
-| 2 | Invalid arguments or options, including a provider selection with no known providers. |
-| 130 | The running scan was interrupted by Ctrl+C or SIGTERM. |
+| `0` | At least one lookup returned `success` or `not_found`, or a command such as `list` succeeded. |
+| `1` | All lookups failed or a runtime error occurred, such as a failure to write the report. |
+| `2` | Invalid arguments or options. |
+| `130` | Ctrl+C or SIGTERM interrupted a running scan. |
 
-When piping to another command in Bash, enable `set -o pipefail` to detect a failed scan.
+If your script requires every lookup to complete, check each `outcome` even when the exit code is 0. In Bash, use `set -o pipefail` to detect a failed scan when piping output to another command.
+
+## Build from source
+
+Use the Go version specified in [go.mod](go.mod) or newer.
+
+```sh
+git clone https://github.com/dalryan/ip-enrich.git
+cd ip-enrich
+go build -o ip-enrich .
+./ip-enrich --version
+```
+
+Local builds report `dev`. See [Testing](TESTING.md) for offline tests and release checks.
 
 ## Roadmap
 
-### Features
-- [ ] Add support for domain translation
-- [ ] Add support for API Keys / Tokens
-- [ ] Add support for bulk enrichment
-- [ ] Add support for local DB integration
-- [ ] Add an optional "summary" 
-
-### Providers
-- [ ] BGPView API
-- [ ] Team Cymru
-
-
-## Disclaimer & Responsible Use
-
-- Be responsible when using this tool.
-- Always respect the rate-limits and ToS defined by the downstream services. Don't abuse them.
+- Report provider rate limits and retry times.
+- Support API keys for authenticated lookups.
+- Show which providers support IPv6 and authentication.
+- Offer a concise summary alongside the full report.
+- Look up multiple IP addresses in one run.
