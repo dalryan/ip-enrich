@@ -35,6 +35,7 @@ go.work
 
 # Tapes
 *.tape
+!/assets/demo.tape
 
 # Binaries
 dist
