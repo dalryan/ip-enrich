@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"runtime"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -88,6 +89,12 @@ func (e *Executor) executeOne(ctx context.Context, ip string, p Provider) *Resul
 		_ = resp.Body.Close()
 	}()
 
+	if resp.StatusCode == http.StatusTooManyRequests {
+		result := NewErrorResult(p, resp.StatusCode)
+		result.RetryAt = retryAt(resp.Header.Get("Retry-After"))
+		return result
+	}
+
 	// Read one extra byte to distinguish an exact fit from a truncated response.
 	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxBodySize+1))
 	if err != nil {
@@ -108,6 +115,24 @@ func (e *Executor) executeOne(ctx context.Context, ip string, p Provider) *Resul
 	}
 
 	return result
+}
+
+// Retry-After can be a delay in seconds or an absolute HTTP date.
+func retryAt(value string) time.Time {
+	// A 32-bit delay fits in a time.Duration after conversion to nanoseconds.
+	if seconds, err := strconv.ParseUint(value, 10, 32); err == nil {
+		at := time.Now().UTC().Add(time.Duration(seconds) * time.Second)
+		// Match the report's whole-second precision without shortening the delay.
+		if at.Nanosecond() != 0 {
+			return at.Truncate(time.Second).Add(time.Second)
+		}
+		return at
+	}
+	at, err := http.ParseTime(value)
+	if err != nil {
+		return time.Time{}
+	}
+	return at.UTC()
 }
 
 // HTTP errors can include the full request URL and credentials. Only report

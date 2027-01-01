@@ -14,6 +14,7 @@ import (
 	"testing"
 	"testing/iotest"
 	"testing/synctest"
+	"time"
 
 	"github.com/dalryan/ip-enrich/internal/provider"
 	"github.com/dalryan/ip-enrich/internal/providers"
@@ -199,6 +200,61 @@ func TestExecutor_Execute(t *testing.T) {
 			if diff := cmp.Diff(want, got); diff != "" {
 				t.Errorf("lookup mismatch (-want +got):\n%s", diff)
 			}
+		})
+	}
+}
+
+func TestExecutor_RetryAfter(t *testing.T) {
+	// The synctest clock starts at midnight UTC on 2000-01-01.
+	tests := []struct {
+		name       string
+		status     int
+		retryAfter string
+		latency    time.Duration
+		want       time.Time
+	}{
+		{
+			name:       "delay_seconds",
+			status:     http.StatusTooManyRequests,
+			retryAfter: "120",
+			want:       time.Date(2000, 1, 1, 0, 2, 0, 0, time.UTC),
+		},
+		{
+			name:       "delay_rounds_up",
+			status:     http.StatusTooManyRequests,
+			retryAfter: "120",
+			latency:    250 * time.Millisecond,
+			want:       time.Date(2000, 1, 1, 0, 2, 1, 0, time.UTC),
+		},
+		{
+			name:       "http_date",
+			status:     http.StatusTooManyRequests,
+			retryAfter: "Thu, 01 Jan 2026 10:30:00 GMT",
+			want:       time.Date(2026, 1, 1, 10, 30, 0, 0, time.UTC),
+		},
+		{name: "invalid_delay", status: http.StatusTooManyRequests, retryAfter: "-1"},
+		{name: "not_rate_limited", status: http.StatusServiceUnavailable, retryAfter: "120"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+					time.Sleep(tt.latency)
+					return &http.Response{
+						StatusCode: tt.status,
+						Header:     http.Header{"Retry-After": {tt.retryAfter}},
+						Body:       http.NoBody,
+					}, nil
+				})}
+				source := providers.NewIPWhois()
+				executor := provider.NewExecutor(provider.WithHTTPClient(client))
+				got := executor.Execute(t.Context(), "192.0.2.4", []provider.Provider{source})
+				want := provider.NewErrorResult(source, tt.status)
+				want.RetryAt = tt.want
+				if diff := cmp.Diff([]*provider.Result{want}, got); diff != "" {
+					t.Errorf("lookup mismatch (-want +got):\n%s", diff)
+				}
+			})
 		})
 	}
 }

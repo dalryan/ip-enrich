@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/dalryan/ip-enrich/internal/output"
 	"github.com/dalryan/ip-enrich/internal/provider"
@@ -15,11 +16,14 @@ import (
 func TestJSONFormatter_Format(t *testing.T) {
 	const ip = "192.0.2.4"
 	source := providers.NewShodan()
+	limited := provider.NewErrorResult(source, http.StatusTooManyRequests)
+	limited.RetryAt = time.Date(2026, 1, 1, 0, 2, 0, 0, time.UTC)
 	report := output.NewReport(ip, "2026-01-01T00:00:00Z", []*provider.Result{
 		provider.NewSuccessResult(source, http.StatusOK, map[string]string{"ip": ip}),
 		provider.NewNotFoundResult(source, http.StatusNotFound),
 		provider.NewErrorResult(source, http.StatusOK),
 		provider.NewErrorResult(source, 0),
+		limited,
 	})
 	const wantJSON = `{
 		"ip": "192.0.2.4",
@@ -28,7 +32,8 @@ func TestJSONFormatter_Format(t *testing.T) {
 			{"provider_id":"shodan","provider_name":"Shodan","status_code":200,"outcome":"success","data":{"ip":"192.0.2.4"}},
 			{"provider_id":"shodan","provider_name":"Shodan","status_code":404,"outcome":"not_found"},
 			{"provider_id":"shodan","provider_name":"Shodan","status_code":200,"outcome":"error","error":"provider rejected lookup"},
-			{"provider_id":"shodan","provider_name":"Shodan","status_code":0,"outcome":"error","error":"request failed"}
+			{"provider_id":"shodan","provider_name":"Shodan","status_code":0,"outcome":"error","error":"request failed"},
+			{"provider_id":"shodan","provider_name":"Shodan","status_code":429,"outcome":"error","error":"rate limit exceeded (HTTP 429)","retry_at":"2026-01-01T00:02:00Z"}
 		]
 	}`
 	var want any
