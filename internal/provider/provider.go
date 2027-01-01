@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 )
 
 // Response validation errors use fixed messages that are safe to report.
@@ -54,6 +55,9 @@ type Result struct {
 
 	// Error describes the failure when Outcome is OutcomeError.
 	Error string `json:"error,omitempty"`
+
+	// RetryAt is the UTC retry time from a rate-limited response, if available.
+	RetryAt time.Time `json:"retry_at,omitzero"`
 
 	// Data contains selected fields parsed from a successful provider response.
 	Data any `json:"data,omitempty"`

@@ -91,6 +91,16 @@ Extract successful results from the same report while keeping their provider IDs
 jq '.results[] | select(.outcome == "success") | {provider_id, data}' report.json
 ```
 
+### Rate limits
+
+HTTP 429 results have an `outcome` of `error`. If the provider sends a valid `Retry-After` header, `retry_at` gives the suggested retry time in UTC (RFC 3339). IP-Enrich uses HTTP dates directly. For delays in seconds, it rounds the calculated time up to a whole second. It omits `retry_at` when the header is missing or invalid and never retries automatically.
+
+List rate-limited providers and their retry times, with `null` for unknown times.
+
+```sh
+jq '.results[] | select(.status_code == 429) | {provider_id, retry_at}' report.json
+```
+
 ## Exit codes
 
 IP-Enrich writes reports to stdout and diagnostics to stderr. A scan can produce a report even if every lookup fails or the scan is interrupted.
@@ -119,7 +129,6 @@ Local builds report `dev`. See [Testing](TESTING.md) for offline tests and relea
 
 ## Roadmap
 
-- Report provider rate limits and retry times.
 - Support API keys for authenticated lookups.
 - Show which providers support IPv6 and authentication.
 - Offer a concise summary alongside the full report.
